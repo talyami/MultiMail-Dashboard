@@ -16,7 +16,7 @@
   body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
   
   /* TOP BAR */
-  .topbar{background:var(--panel);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:166px;height:60px;flex-shrink:0}
+  .topbar{background:var(--panel);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:16px;height:60px;flex-shrink:0}
   .logo{font-size:18px;font-weight:700;display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-right:8px}
   .logo img{height:28px;width:28px;object-fit:contain;filter:drop-shadow(0 0 5px rgba(108, 99, 255, 0.3))}
   .provider-tabs{display:flex;gap:4px}
@@ -146,22 +146,36 @@ const N8N_WEBHOOK_URL = "https://n8n.icreditdept.online/webhook/emails";
 // ===== VERIFICATION CODE PATTERNS =====
 function extractVerificationCode(text) {
   if (!text) return null;
-  const plain = text.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g,' ').replace(/&#\d+;/g,'').replace(/\s+/g,' ');
+  // Remove style and script blocks completely, then strip HTML tags and common entities
+  let plain = text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ' ')
+                  .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' ')
+                  .replace(/<[^>]+>/g, ' ')
+                  .replace(/&nbsp;/gi, ' ')
+                  .replace(/&#\d+;/g, '')
+                  .replace(/\s+/g, ' ');
 
-  const codeKeywords = /\b(verification|verify|confirm(?:ation)?|auth(?:entication|orization)?|one[\s-]?time|otp|passcode|security code|login code|access code|sign[\s-]?in code|two[\s-]?factor|2fa|mfa|password reset|reset code)\b/i;
+  // Must contain at least one verification-related keyword (English or Arabic)
+  const codeKeywords = /\b(verification|verify|confirm(?:ation)?|auth(?:entication|orization)?|one[\s-]?time|otp|pin|passcode|password|security|login|access|sign[\s-]?in|two[\s-]?factor|2fa|mfa|reset|code)\b|رمز|كود|تحقق|توثيق|تفعيل|تأكيد/i;
   if (!codeKeywords.test(plain)) return null;
 
   const patterns = [
-    /(?:code|otp|pin|passcode|password)[\s:–\-=]+(\d{4,8})\b/i,
-    /(?:code|otp|pin|passcode)[\s:–\-=]+([A-Z0-9]{4,8})\b/i,
-    /\b(\d{4,8})\b\s+(?:is your|is the)[\s\S]{0,30}(?:code|otp|pin)/i,
-    /(?:enter|use|submit|type)\s+(\d{4,8})\b/i,
-    /(?:verification|confirm(?:ation)?|security|one[\s-]?time|login|access)\s*(?:code|number|pin)?[\s:–\-]*(\d{4,8})\b/i,
+    // Matches "code: 123456", "رمز: 123456", "OTP - 123456"
+    /(?:code|otp|pin|passcode|password|رمز|كود)[\s:–\-=>]+([A-Z0-9]{4,8})\b/i,
+    // Matches "123456 is your code"
+    /\b([A-Z0-9]{4,8})\b\s+(?:is your|is the|هو)[\s\S]{0,40}(?:code|otp|pin|رمز|كود)/i,
+    // Matches "Enter 123456" or "أدخل 123456"
+    /(?:enter|use|submit|type|أدخل|ادخل|استخدم)\s+([A-Z0-9]{4,8})\b/i,
+    // Wider gap matching for verification code
+    /(?:verification|confirm(?:ation)?|security|one[\s-]?time|login|access|تحقق|تأكيد)\s*(?:code|number|pin|رمز|كود)?[\s:–\-=>]*([A-Z0-9]{4,8})\b/i,
+    // Generic fallback if it's explicitly called a code nearby
+    /(?:code|رمز|كود)[\s\S]{0,20}\b([A-Z0-9]{4,8})\b/i
   ];
+  
   for (const p of patterns) {
     const m = plain.match(p);
     if (m) {
       const code = m[1];
+      // Must be 4-8 digits or 4-8 uppercase alphanumerics
       if (/^\d{4,8}$/.test(code) || /^[A-Z0-9]{4,8}$/.test(code)) return code;
     }
   }
