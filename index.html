@@ -16,7 +16,7 @@
   body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
   
   /* TOP BAR */
-  .topbar{background:var(--panel);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:16px;height:60px;flex-shrink:0}
+  .topbar{background:var(--panel);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:166px;height:60px;flex-shrink:0}
   .logo{font-size:18px;font-weight:700;display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-right:8px}
   .logo img{height:28px;width:28px;object-fit:contain;filter:drop-shadow(0 0 5px rgba(108, 99, 255, 0.3))}
   .provider-tabs{display:flex;gap:4px}
@@ -99,15 +99,15 @@
 
     .main{flex-direction:column;position:relative}
     .email-list{width:100%;border-right:none;border-bottom:1px solid var(--border);flex:1;min-height:0}
-    .email-detail{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bg);z-index:10;transform:translateX(100%);transition:transform .25s ease}
+    .email-detail{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bg);z-index:10;transform:translateX(100%);transition:transform .25s ease;display:flex;flex-direction:column}
     .email-detail.show-mobile{transform:translateX(0)}
     .back-btn{display:inline-flex;align-items:center;gap:4px}
 
     .detail-header{padding:14px 16px}
     .detail-subject{font-size:15px;margin-bottom:8px}
     .detail-meta{gap:8px;font-size:11px}
-    .detail-body{padding:12px}
-    .detail-body iframe{min-height:60vh}
+    .detail-body{padding:12px;flex:1;overflow-y:auto}
+    .detail-body iframe{min-height:60vh;height:100%}
 
     .code-banner{padding:10px 14px;gap:10px;flex-wrap:wrap}
     .code-value{font-size:22px;letter-spacing:5px}
@@ -147,6 +147,7 @@ const N8N_WEBHOOK_URL = "https://n8n.icreditdept.online/webhook/emails";
 function extractVerificationCode(text) {
   if (!text) return null;
   const plain = text.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g,' ').replace(/&#\d+;/g,'').replace(/\s+/g,' ');
+
   const codeKeywords = /\b(verification|verify|confirm(?:ation)?|auth(?:entication|orization)?|one[\s-]?time|otp|passcode|security code|login code|access code|sign[\s-]?in code|two[\s-]?factor|2fa|mfa|password reset|reset code)\b/i;
   if (!codeKeywords.test(plain)) return null;
 
@@ -176,7 +177,6 @@ function extractVerificationCode(text) {
     <button class="provider-tab" onclick="selectProvider('hotmail')">📬 Hotmail</button>
   </div>
   <div class="account-wrap">
-    <span class="account-label">Account:</span>
     <select id="accountSelect" onchange="onAccountChange()"></select>
     <button class="refresh-btn" id="refreshBtn" onclick="fetchEmails()">
       <span class="spin">↻</span> Refresh
@@ -213,6 +213,7 @@ let currentAccount = '';
 let emails = [];
 let selectedEmailId = null;
 
+// ---- Provider / Account ----
 function selectProvider(p) {
   currentProvider = p;
   document.querySelectorAll('.provider-tab').forEach(t => t.classList.remove('active'));
@@ -242,6 +243,7 @@ function clearEmails() {
   hideBanner();
 }
 
+// ---- Fetch from n8n ----
 async function fetchEmails() {
   const btn = document.getElementById('refreshBtn');
   btn.classList.add('spinning');
@@ -291,11 +293,12 @@ function formatDate(d) {
   return dt.toLocaleDateString([],{month:'short',day:'numeric'});
 }
 
+// ---- Render ----
 function renderEmailList() {
   const el = document.getElementById('emailList');
   if (!emails.length) { el.innerHTML='<div class="empty-list">No emails</div>'; return; }
   el.innerHTML = emails.map(e => {
-    const code = extractVerificationCode(e.body);
+    const code = extractVerificationCode(e.snippet + ' ' + e.body);
     const sel = e.id === selectedEmailId ? ' selected' : '';
     const unread = e.unread ? ' unread' : '';
     const dot = code ? '<span class="has-code-dot"></span>' : '';
@@ -329,8 +332,11 @@ function goBackToList() {
 }
 
 function showDetail(e) {
+  // Fix srcdoc for HTML emails: only escape double quotes
+  const srcDocContent = e.body.replace(/"/g, '&quot;');
+  
   const bodyHtml = e.isHtml
-    ? `<iframe srcdoc="${escHtml(e.body)}" style="width:100%;min-height:500px;height:100%;border:none;background:#fff;border-radius:8px" sandbox="allow-same-origin" loading="eager"></iframe>`
+    ? `<iframe srcdoc="${srcDocContent}" style="width:100%;height:100%;border:none;background:#fff;border-radius:8px" sandbox="allow-same-origin" loading="eager"></iframe>`
     : `<div class="body-content">${escHtml(e.body)}</div>`;
 
   document.getElementById('emailDetail').innerHTML = `
@@ -343,7 +349,7 @@ function showDetail(e) {
         <span>🕐 <strong>${new Date(e.date).toLocaleString()}</strong></span>
       </div>
     </div>
-    <div class="detail-body" ${e.isHtml?'style="padding:0"':''}>
+    <div class="detail-body" ${e.isHtml?'style="padding:0;overflow:hidden"':''}>
       ${bodyHtml}
     </div>`;
 }
@@ -356,6 +362,7 @@ function showDetailPlaceholder() {
     </div>`;
 }
 
+// ---- Code Banner ----
 function showBanner(code) {
   document.getElementById('codeValue').textContent = code;
   document.getElementById('codeBanner').classList.remove('hidden');
@@ -378,6 +385,7 @@ function copyCode() {
   });
 }
 
+// ---- Init ----
 populateAccounts();
 </script>
 </body>
